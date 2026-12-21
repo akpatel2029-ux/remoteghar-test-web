@@ -124,7 +124,14 @@ class GoogleSheetSyncService
             ]);
 
             if ($response->successful()) {
-                return ['ok' => true, 'message' => 'Full database synced to Google Sheet successfully!'];
+                $json = $response->json();
+                if (is_array($json) && ($json['status'] ?? '') === 'ok') {
+                    return ['ok' => true, 'message' => 'Full database synced to Google Sheet successfully!'];
+                }
+                if (str_contains($response->body(), 'accounts.google.com')) {
+                    return ['ok' => false, 'message' => 'Google Apps Script requires login. In Apps Script -> Deploy -> Manage deployments -> set "Who has access" to "Anyone".'];
+                }
+                return ['ok' => false, 'message' => 'Unexpected response from Google Apps Script.'];
             }
 
             return ['ok' => false, 'message' => 'Google Sheet responded with HTTP ' . $response->status()];
