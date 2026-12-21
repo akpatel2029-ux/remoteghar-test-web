@@ -1,14 +1,6 @@
-/**
- * RemoteGhar AI (Test Web) — Full Database Sync to Google Sheets
- * Target Spreadsheet ID: 1JKC1KJiuZUhWyfQtYcXTlhwEKc58FObFR1dGv2nFm5Y
- *
- * Setup Instructions:
- * 1. Open your Google Sheet -> Extensions -> Apps Script.
- * 2. Delete any existing code and paste this entire file.
- * 3. Click Deploy -> New deployment -> Select type: Web app.
- * 4. Execute as: "Me" | Who has access: "Anyone".
- * 5. Click Deploy, authorize permissions, and copy the Web App URL.
- * 6. Paste that Web App URL into your website's /admin -> Web Settings -> Google Sheet Web App URL.
+﻿/**
+ * RemoteGhar AI (Test Web) — Google Sheets Database Sync
+ * Spreadsheet ID: 1JKC1KJiuZUhWyfQtYcXTlhwEKc58FObFR1dGv2nFm5Y
  */
 
 const SPREADSHEET_ID = '1JKC1KJiuZUhWyfQtYcXTlhwEKc58FObFR1dGv2nFm5Y';
@@ -24,22 +16,32 @@ const SHEET_SCHEMAS = {
   SiteSettings: ['Key', 'Value', 'Updated At']
 };
 
-function getTargetSpreadsheet() {
-  try {
-    return SpreadsheetApp.openById(SPREADSHEET_ID);
-  } catch (err) {
-    return SpreadsheetApp.getActiveSpreadsheet();
-  }
+/**
+ * Click "Run" on this function once to create all 8 tabs & authorize permissions!
+ */
+function setupAllSheets() {
+  const ss = getSpreadsheet();
+  Object.keys(SHEET_SCHEMAS).forEach(function (tabName) {
+    ensureTab(ss, tabName, SHEET_SCHEMAS[tabName]);
+  });
+  Logger.log('All 8 tabs are ready!');
 }
 
-function getOrCreateSheet(ss, name, headers) {
-  let sheet = ss.getSheetByName(name);
+function getSpreadsheet() {
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  return SpreadsheetApp.openById(SPREADSHEET_ID);
+}
+
+function ensureTab(ss, tabName, headers) {
+  if (!ss) ss = getSpreadsheet();
+  let sheet = ss.getSheetByName(tabName);
   if (!sheet) {
-    sheet = ss.insertSheet(name);
+    sheet = ss.insertSheet(tabName);
   }
   if (headers && headers.length > 0) {
-    const firstRow = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
-    if (firstRow[0] !== headers[0]) {
+    const firstCell = sheet.getRange(1, 1).getValue();
+    if (firstCell !== headers[0]) {
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.getRange(1, 1, 1, headers.length)
         .setFontWeight('bold')
@@ -59,16 +61,16 @@ function doGet() {
 
 function doPost(e) {
   try {
-    const payload = JSON.parse(e.postData.contents || '{}');
-    const ss = getTargetSpreadsheet();
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
+    const ss = getSpreadsheet();
 
     if (payload.action === 'full_sync' && payload.data) {
-      Object.keys(SHEET_SCHEMAS).forEach(function (sheetName) {
-        const headers = SHEET_SCHEMAS[sheetName];
-        const rows = payload.data[sheetName] || [];
-        const sheet = getOrCreateSheet(ss, sheetName, headers);
+      Object.keys(SHEET_SCHEMAS).forEach(function (tabName) {
+        const headers = SHEET_SCHEMAS[tabName];
+        const rows = payload.data[tabName] || [];
+        const sheet = ensureTab(ss, tabName, headers);
 
-        // Clear existing data rows while preserving formatted header
         if (sheet.getLastRow() > 1) {
           sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).clearContent();
         }
@@ -84,17 +86,17 @@ function doPost(e) {
       });
 
       return ContentService
-        .createTextOutput(JSON.stringify({ status: 'ok', action: 'full_sync', synced_at: new Date().toISOString() }))
+        .createTextOutput(JSON.stringify({ status: 'ok', action: 'full_sync' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
     if (payload.action === 'append_row' && payload.sheet && payload.row) {
       const headers = SHEET_SCHEMAS[payload.sheet] || [];
-      const sheet = getOrCreateSheet(ss, payload.sheet, headers);
+      const sheet = ensureTab(ss, payload.sheet, headers);
       sheet.appendRow(payload.row);
 
       return ContentService
-        .createTextOutput(JSON.stringify({ status: 'ok', action: 'append_row', sheet: payload.sheet }))
+        .createTextOutput(JSON.stringify({ status: 'ok', action: 'append_row' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
